@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkRetry } from './retry-focus.mjs';
-import { checkPagerBoundary } from './pager-boundary.mjs';
+import { checkPagerBoundary, checkCurrentPage } from './pager-boundary.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 let browser;
 before(async () => {browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || 'msedge'});});
@@ -91,3 +91,35 @@ test('rejects focus loss caused by a native disabled button', () => assert.rejec
 test('rejects replacement of the focused button with a lookalike', () => assert.rejects(exercisePager('first', 'removed'), /pager lost keyboard focus/));
 test('rejects a boundary button without aria-disabled', () => assert.rejects(exercisePager('first', 'silent'), /announce its unavailable state/));
 test('rejects repeated boundary navigation despite aria-disabled', () => assert.rejects(exercisePager('last', 'repeat'), /extra boundary navigation/));
+
+
+async function exerciseNumbered(mode) {
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<nav><button id="one" aria-current="page">1</button>
+      <button id="two" ${mode === 'unreachable' ? 'tabindex="-1"' : ''}>2</button></nav>
+      <output id="page">1</output><script>
+      let navigations = 0;
+      const one = document.querySelector('#one'), two = document.querySelector('#two');
+      two.onclick = () => {
+        if (navigations && '${mode}' !== 'repeat') return;
+        navigations++;
+        one.removeAttribute('aria-current');
+        if ('${mode}' !== 'missingCurrent') two.setAttribute('aria-current', 'page');
+        if ('${mode}' === 'native') two.disabled = true;
+        document.querySelector('#page').textContent = '2';
+      };
+      </script>`);
+    await checkCurrentPage(page, {
+      button: '#two',
+      waitForPage: () => page.waitForFunction(() => document.querySelector('#page').textContent === '2'),
+      assertUnchanged: async () => assert.equal(await page.evaluate(() => navigations), 1, 'extra number navigation'),
+    });
+  } finally { await page.close(); }
+}
+
+test('Tab reaches a page number and the selected number retains focus', () => exerciseNumbered('retained'));
+test('rejects page number excluded from tab order', () => assert.rejects(exerciseNumbered('unreachable'), /not reachable by Tab/));
+test('rejects missing current page semantics', () => assert.rejects(exerciseNumbered('missingCurrent'), /did not become the current page/));
+test('rejects native disabled when a number becomes current', () => assert.rejects(exerciseNumbered('native'), /lost keyboard focus|natively disabled/));
+test('rejects repeat activation on the current number', () => assert.rejects(exerciseNumbered('repeat'), /extra number navigation/));

@@ -39,3 +39,29 @@ after Previous reached page 1 and after Next reached page 3. With only
 `focusableWhenDisabled` added to the two buttons in a local control, both
 retained focus and neither repeated Enter nor Space navigated again. This
 exercises the shared Pager, not the full console or any other issue scenario.
+
+
+### Check a numbered page when it becomes current
+
+```js
+import { checkCurrentPage } from './pager-boundary.mjs';
+
+await checkCurrentPage(page, {
+  button: 'button[aria-label="Go to page 3"]',
+  waitForPage: () => confirmPageThreeRendered(),
+  assertUnchanged: () => confirmNoExtraNavigation(),
+});
+```
+
+Start on a different page with focus before the target in the normal tab
+order. The helper uses Tab and Enter (not programmatic focus), checks that
+the requested number becomes `aria-current="page"` without losing focus, and
+checks repeated Enter and Space. This pattern does not require
+`aria-disabled` on the current page if the application already ignores repeat
+activation.
+
+An isolated Chromium fixture on [Lakira dev 6d356a1](https://github.com/dimaszisby/lakira-frontend/tree/6d356a104d46845a2775841620b38beefbe1e388)
+reproduced focus loss at page number 3 and with Next/Previous arriving at an
+end. A local control kept those buttons focusable and ignored repeated
+activation. This exercises the shared Pagination component, not the Metrics
+page, Load more flow, or assistive technology announcements.

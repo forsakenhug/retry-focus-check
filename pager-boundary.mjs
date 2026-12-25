@@ -28,3 +28,32 @@ export async function checkPagerBoundary(page, {
     }
   }
 }
+
+
+/**
+ * Check that a numbered pager button stays focused when it becomes current.
+ * Start the fixture before the button in the normal keyboard tab order.
+ */
+export async function checkCurrentPage(page, {
+  button, waitForPage, assertUnchanged, maxTabs = 12,
+}) {
+  const target = page.locator(button);
+  await target.waitFor({ state: 'visible' });
+  const isFocused = () => target.evaluate(el => el === document.activeElement);
+  for (let n = 0; n < maxTabs && !(await isFocused()); n++) {
+    await page.keyboard.press('Tab');
+  }
+  assert.equal(await isFocused(), true, 'numbered page was not reachable by Tab');
+  assert.equal(await target.getAttribute('aria-current'), null, 'numbered page was already current');
+  assert.equal(await target.isEnabled(), true, 'numbered page was not actionable');
+  await page.keyboard.press('Enter');
+  await waitForPage();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await target.getAttribute('aria-current'), 'page', 'target did not become the current page');
+  assert.equal(await isFocused(), true, 'current page lost keyboard focus');
+  assert.equal(await target.evaluate(el => el.matches(':disabled')), false, 'current page became natively disabled');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  await assertUnchanged();
+  assert.equal(await isFocused(), true, 'current page lost keyboard focus');
+}
