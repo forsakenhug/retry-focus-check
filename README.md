@@ -9,3 +9,33 @@ Use Node.js 22+ with Playwright available. Install it locally with `npm install`
 Import `checkRetry` from `retry-focus.mjs` in your own controlled test. Pass your Playwright page, CSS selectors for `retry`, `status`, and `heading`, a `settle(result)` callback to resolve a mocked response and wait for the UI update, the `result` ('success' or 'failure'), and an `expected` map of regular expressions for 'pending', 'success' and 'failure'. The optional `moveFocus` selector models the user leaving the retry button while waiting.
 
 The pending button can stay focusable with `aria-disabled` if the handler also blocks repeat requests; the suite tests that behavior in its fixture. Removing a focused button early and forgetting to transfer focus on success both fail. A pre-mounted status element provides the DOM semantics checked here; this is not a visual or screen-reader announcement test. The fixtures are standalone and make no requests to an upstream application.
+
+### Check keyboard focus at the first or last page
+
+```js
+import { checkPagerBoundary } from './pager-boundary.mjs';
+
+await checkPagerBoundary(page, {
+  button: '#next',
+  waitForPage: () => confirmLastPageRendered(),
+  assertBoundaryUnchanged: () => confirmNoExtraNavigation(),
+});
+```
+
+Start one page before the boundary. `waitForPage` must assert that the expected
+page or result is loaded. By default the same button must keep focus and
+expose `aria-disabled="true"`. If your UI transfers focus by design, pass
+`focusAfter` with the intended target selector instead. When focus stays on
+the button, the optional `assertBoundaryUnchanged` callback verifies that
+repeated Enter and Space did not request another page.
+
+The tests use synthetic pages in Edge. This helper does not test screen
+reader announcements or certify accessibility.
+
+The boundary check was also exercised against the real React Pager and Base UI
+button from [rss2torznab 04fd4f5](https://github.com/rknightion/rss2torznab/tree/04fd4f5133cbe2c9f2e5e0654b8855fd3e6c5464)
+in a local fixture with fictional paging data. Edge moved focus to the body
+after Previous reached page 1 and after Next reached page 3. With only
+`focusableWhenDisabled` added to the two buttons in a local control, both
+retained focus and neither repeated Enter nor Space navigated again. This
+exercises the shared Pager, not the full console or any other issue scenario.
