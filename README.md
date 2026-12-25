@@ -65,3 +65,30 @@ reproduced focus loss at page number 3 and with Next/Previous arriving at an
 end. A local control kept those buttons focusable and ignored repeated
 activation. This exercises the shared Pagination component, not the Metrics
 page, Load more flow, or assistive technology announcements.
+
+## Focus across a background refresh
+
+Use a selector tied to a logical item rather than a row number or a button
+label shared by several rows. Put focus on the control before the check.
+
+```js
+import { checkRefreshFocus } from './refresh-focus.mjs';
+
+await checkRefreshFocus(page, {
+  before: '[data-download-id="7"] button.retry',
+  refresh: () => page.evaluate(() => window.refreshDownloads()),
+  waitForRefresh: () => page.locator('[data-revision="2"]').waitFor(),
+});
+```
+
+For a periodic refresh, pass a no-op trigger and wait for a marker written
+by the next render. If the focused item disappears, an explicit `after`
+selector can assert a deliberate fallback. A moved item with the same label
+is not considered the same control unless its stable selector still matches.
+
+In a local fixture using the polling attributes, retry button and vendored
+HTMX 2.0.11 from [Zuppa #112](https://github.com/Superredstone/Zuppa/issues/112),
+the second live poll moved focus to BODY. The same fixture with unique, stable
+IDs per download and action preserved focus during a reorder. This isolates
+the keyboard behavior: it did not run Zuppa's backend or test screen-reader
+announcements.

@@ -123,3 +123,42 @@ test('rejects page number excluded from tab order', () => assert.rejects(exercis
 test('rejects missing current page semantics', () => assert.rejects(exerciseNumbered('missingCurrent'), /did not become the current page/));
 test('rejects native disabled when a number becomes current', () => assert.rejects(exerciseNumbered('native'), /lost keyboard focus|natively disabled/));
 test('rejects repeat activation on the current number', () => assert.rejects(exerciseNumbered('repeat'), /extra number navigation/));
+
+import { checkRefreshFocus } from './refresh-focus.mjs';
+
+async function checkSwap(mode, selector = '[data-row="7"]', after = selector) {
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<button id="outside">Filter</button>
+      <section id="items"><button data-row="7">Retry</button><button data-row="8">Retry</button></section>
+      <script>
+        window.swap = () => {
+          const active = document.activeElement.dataset.row;
+          const section = document.querySelector('#items');
+          section.innerHTML = '<button data-row="8">Retry</button>' +
+            ('${mode}' !== 'removed' ? '<button data-row="7">Retry</button>' : '');
+          if ('${mode}' === 'good' && active) section.querySelector('[data-row="' + active + '"]')?.focus();
+          if ('${mode}' === 'wrong') section.querySelector('[data-row="8"]').focus();
+          if ('${mode}' === 'fallback') document.querySelector('#outside').focus();
+          section.dataset.revision = '2';
+        }
+      </script>`);
+    await page.locator(selector).focus();
+    await checkRefreshFocus(page, {
+      before: selector, after,
+      refresh: () => page.evaluate(() => window.swap()),
+      waitForRefresh: () => page.locator('#items[data-revision="2"]').waitFor(),
+    });
+  } finally { await page.close(); }
+}
+
+test('refresh: retains logical item despite row reorder', () => checkSwap('good'));
+test('refresh: reports focus dropping into the body', () =>
+  assert.rejects(checkSwap('lost'), /background refresh moved keyboard focus/));
+test('refresh: rejects equally labelled control on the wrong row', () =>
+  assert.rejects(checkSwap('wrong'), /background refresh moved keyboard focus/));
+test('refresh: requires explicit fallback when focused row is removed', () =>
+  assert.rejects(checkSwap('removed'), /missing control after refresh/));
+test('refresh: accepts intentional fallback when focused row is removed', () =>
+  checkSwap('fallback', '[data-row="7"]', '#outside'));
+test('refresh: leaves focus outside the list alone', () => checkSwap('good', '#outside'));
