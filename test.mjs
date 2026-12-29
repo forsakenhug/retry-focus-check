@@ -162,3 +162,28 @@ test('refresh: requires explicit fallback when focused row is removed', () =>
 test('refresh: accepts intentional fallback when focused row is removed', () =>
   checkSwap('fallback', '[data-row="7"]', '#outside'));
 test('refresh: leaves focus outside the list alone', () => checkSwap('good', '#outside'));
+
+test('manual refresh keeps keyboard focus and rejects repeated keys', async () => {
+  const { checkManualRefresh } = await import('./refresh-focus.mjs');
+  for (const mode of ['keeps-focus', 'native-disabled', 'accepts-repeat']) {
+    const page = await browser.newPage();
+    try {
+      await page.setContent('<button id="refresh">Refresh</button><button id="elsewhere">Elsewhere</button>');
+      await page.addScriptTag({content:
+        "var count=0; var b=document.getElementById('refresh'); b.onclick=()=> {" +
+        (mode === 'accepts-repeat' ? "" : "if(b.getAttribute('aria-busy')==='true') return;") +
+        "++count; b.setAttribute('aria-busy','true');" +
+        (mode === 'native-disabled' ? "b.disabled=true;" : "b.setAttribute('aria-disabled','true');") +
+        "};"
+      });
+      await page.keyboard.press('Tab');
+      const checked = checkManualRefresh(page, {
+        button:'#refresh',
+        requestCount:()=>page.evaluate(()=>window.count),
+        settle:()=>page.evaluate(()=>document.getElementById('refresh').removeAttribute('aria-busy')),
+      });
+      if (mode === 'keeps-focus') await checked;
+      else await assert.rejects(checked, mode === 'native-disabled' ? /lost focus while busy/ : /second request/);
+    } finally { await page.close(); }
+  }
+});

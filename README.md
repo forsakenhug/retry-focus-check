@@ -92,3 +92,19 @@ the second live poll moved focus to BODY. The same fixture with unique, stable
 IDs per download and action preserved focus during a reorder. This isolates
 the keyboard behavior: it did not run Zuppa's backend or test screen-reader
 announcements.
+
+### Check a manual refresh with a busy button
+
+Call checkManualRefresh from refresh-focus.mjs after reaching the refresh
+button via Tab. Provide its selector, an independent requestCount callback and
+a settle callback that resolves the controlled request. The helper checks that
+Enter starts one request, that native keyboard focus stays while busy, and that
+repeated Enter and Space do not start extra requests. Set expectedAfter when
+completion intentionally moves focus to another element.
+
+In an isolated Edge fixture with the manualRefresh and setStale functions from
+[graph2otel d9b7858](https://github.com/rknightion/graph2otel/tree/d9b7858222aadd4ef28ef5c326bcb6817030c531),
+focus fell to BODY both during and after manual refresh, and when the focused
+retry banner closed. A local control kept Refresh focusable and transferred
+focus only if it was still inside the closing banner. The fixture used a
+controlled promise, not the full console, live data or a screen reader.
