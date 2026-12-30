@@ -108,3 +108,35 @@ focus fell to BODY both during and after manual refresh, and when the focused
 retry banner closed. A local control kept Refresh focusable and transferred
 focus only if it was still inside the closing banner. The fixture used a
 controlled promise, not the full console, live data or a screen reader.
+
+### Preserve a text field's caret during a refresh
+
+For a text input or textarea that should keep its text and selection across
+an unrelated render, use the separate assertion in selection-refresh.mjs:
+
+```js
+import { checkRefreshSelection } from './selection-refresh.mjs';
+await checkRefreshSelection(page, {
+  before: '#search',
+  refresh: () => page.evaluate(() => window.refreshResults()),
+  waitForRefresh: () => page.locator('[data-revision="2"]').waitFor(),
+});
+```
+
+Focus the field and set a caret or selection first. The helper reads the
+value, selection start/end, direction and actual DOM focus both before and
+after the refresh. Use a stable selector (or explicit after selector).
+The caller must provide a completion marker that identifies the new render
+and does not already match the old DOM. A deterministic no-op trigger is
+suitable for an autonomous update. For text inputs supporting the DOM
+selection APIs and textareas only, not contenteditable or number fields.
+It does not simulate model execution, screen readers or IME composition.
+
+[Multimodal.cpp #1124](https://github.com/KittenML/multimodal.cpp/issues/1124)
+was reproduced in an offline Edge fixture using the exact single swap
+function from main 38d8bae4. The existing focus-only check passed; the new
+assertion caught both a caret moved from 9 to 0 in a plain input and a
+backward selection [2,5] collapsed to 0 in a textarea. Subsequent typing
+landed at the beginning instead of resuming at the caret or replacing the
+range. The test isolates the DOM helper, not the full Playground or a
+running model.
